@@ -24,6 +24,12 @@ interface ChatMessage {
   content: string;
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -115,13 +121,13 @@ export default function ChatPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">AI Assistant</h1>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Attach PDF, TXT, or Markdown files and preview the Day 2 chat
             workspace.
           </p>
         </div>
-        <Badge variant="secondary" className="w-fit bg-slate-100 text-slate-800">
-          <Sparkles className="h-3 w-3 mr-1 text-blue-600" />
+        <Badge variant="secondary" className="w-fit gap-1.5">
+          <Sparkles className="h-3 w-3 text-primary" />
           Day 2 AI Integration Ready
         </Badge>
       </div>
@@ -130,7 +136,7 @@ export default function ChatPage() {
         <Card className="p-4 flex flex-col gap-3 overflow-y-auto">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold text-sm">Knowledge Files</h2>
-            <label className="cursor-pointer text-xs font-medium text-blue-600 hover:underline flex items-center gap-1">
+            <label className="cursor-pointer text-xs font-medium text-primary hover:underline flex items-center gap-1">
               <Paperclip className="h-3.5 w-3.5" />
               {uploading ? "Uploading..." : "Attach"}
               <input
@@ -142,7 +148,7 @@ export default function ChatPage() {
             </label>
           </div>
           {docs.length === 0 ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted-foreground">
               No documents uploaded yet.
             </p>
           ) : (
@@ -150,21 +156,27 @@ export default function ChatPage() {
               {docs.map((d) => (
                 <li
                   key={d.id}
-                  className="p-2 rounded border bg-slate-50 flex items-center justify-between gap-2"
+                  className="p-2.5 rounded-lg border bg-muted/30 space-y-1"
                   title={d.filename}
                 >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <FileText className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                    <span className="truncate">{d.filename}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteDoc(d.id)}
-                    className="text-slate-400 hover:text-red-500 shrink-0"
-                    aria-label={`Delete ${d.filename}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 min-w-0 font-medium">
+                      <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="truncate">{d.filename}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteDoc(d.id)}
+                      className="text-muted-foreground hover:text-destructive shrink-0"
+                      aria-label={`Delete ${d.filename}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>{formatBytes(d.size_bytes)}</span>
+                    <span className="capitalize">{d.status}</span>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -181,12 +193,12 @@ export default function ChatPage() {
                 <div
                   className={`flex gap-2.5 max-w-[80%] rounded-xl px-4 py-2.5 text-sm ${
                     m.role === "user"
-                      ? "bg-blue-600 text-white"
-                      : "bg-slate-100 text-slate-800"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-foreground"
                   }`}
                 >
                   {m.role === "assistant" ? (
-                    <Bot className="h-4 w-4 mt-0.5 shrink-0 text-blue-600" />
+                    <Bot className="h-4 w-4 mt-0.5 shrink-0 text-primary" />
                   ) : (
                     <UserIcon className="h-4 w-4 mt-0.5 shrink-0" />
                   )}
@@ -195,29 +207,24 @@ export default function ChatPage() {
               </div>
             ))}
             {sending && (
-              <div className="flex items-center gap-2 text-xs text-slate-500">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> Waiting for
                 response...
               </div>
             )}
           </div>
           {error && (
-            <p className="px-4 py-2 text-xs text-red-600 bg-red-50 border-t">
+            <p className="px-4 py-2 text-xs text-destructive bg-destructive/10 border-t border-destructive/20">
               {error}
             </p>
           )}
-          <form onSubmit={handleSend} className="p-3 border-t flex gap-2 bg-white">
+          <form onSubmit={handleSend} className="p-3 border-t flex gap-2 bg-card">
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask Expert Assistant anything..."
-              className="bg-white text-slate-900"
             />
-            <Button
-              type="submit"
-              disabled={sending || !input.trim()}
-              className="bg-blue-600 text-white hover:bg-blue-700"
-            >
+            <Button type="submit" disabled={sending || !input.trim()}>
               <Send className="h-4 w-4" />
             </Button>
           </form>

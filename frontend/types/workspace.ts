@@ -8,6 +8,14 @@ export interface User {
   created_at: string;
 }
 
+export interface Category {
+  id: string;
+  name: string;
+  color?: string | null;
+  owner_id: string;
+  created_at: string;
+}
+
 export interface Task {
   id: string;
   title: string;

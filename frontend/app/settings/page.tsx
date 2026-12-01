@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Save } from "lucide-react";
+import { CategoryManagerDialog } from "@/components/category-manager-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,55 +13,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiFetch, getApiErrorMessage } from "@/lib/api";
+import { useWorkspace } from "@/components/workspace-provider";
+import { getApiErrorMessage } from "@/lib/api";
 import type { TaskPriority, WorkspacePreferences } from "@/types/workspace";
 
-const DEFAULT_PREFS: WorkspacePreferences = {
-  theme: "system",
-  compact_mode: false,
-  default_task_priority: "medium",
-  daily_digest_enabled: false,
-};
-
 export default function SettingsPage() {
-  const [prefs, setPrefs] = useState<WorkspacePreferences>(DEFAULT_PREFS);
-  const [loading, setLoading] = useState(true);
+  const { user, preferences, updatePreferences, loadingWorkspace } =
+    useWorkspace();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    apiFetch<WorkspacePreferences>("/api/preferences")
-      .then((data) => {
-        setPrefs(data);
-        setError(null);
-      })
-      .catch((err) => {
-        setError(
-          getApiErrorMessage(
-            err,
-            "Could not load preferences from backend. Showing defaults.",
-            "Please sign in at /auth to load and save your preferences."
-          )
-        );
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
+  async function applyChange(patch: Partial<WorkspacePreferences>) {
     setSaving(true);
     setSaved(false);
+    setError(null);
     try {
-      const updated = await apiFetch<WorkspacePreferences>("/api/preferences", {
-        method: "PATCH",
-        body: JSON.stringify(prefs),
-      });
-      setPrefs(updated);
+      await updatePreferences(patch);
       setSaved(true);
-      setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to save preferences."));
+      setError(
+        getApiErrorMessage(
+          err,
+          "Failed to save preferences.",
+          "Sign in at /auth to sync preferences to MongoDB Atlas."
+        )
+      );
     } finally {
       setSaving(false);
     }
@@ -68,22 +46,35 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-slate-600">
-          Customize your Expert Assistant workspace preferences.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+          <p className="text-sm text-muted-foreground">
+            Customize theme, density, default task priority, and categories.
+          </p>
+        </div>
+        <CategoryManagerDialog />
       </div>
 
+      {!user && !loadingWorkspace && (
+        <p className="text-sm text-muted-foreground bg-muted/40 p-3 rounded-lg border">
+          Changes apply locally right away. Sign in at{" "}
+          <a href="/auth" className="text-primary font-medium hover:underline">
+            /auth
+          </a>{" "}
+          to sync preferences to MongoDB Atlas.
+        </p>
+      )}
+
       {error && (
-        <p className="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg border border-amber-200">
+        <p className="text-sm text-destructive bg-destructive/10 p-3 rounded-lg border border-destructive/20">
           {error}
         </p>
       )}
 
       {saved && (
-        <p className="text-sm text-emerald-700 bg-emerald-50 p-3 rounded-lg border border-emerald-200 flex items-center gap-2">
-          <Check className="h-4 w-4" /> Preferences saved.
+        <p className="text-sm text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/20 flex items-center gap-2">
+          <Check className="h-4 w-4" /> Preferences updated.
         </p>
       )}
 
@@ -92,29 +83,30 @@ export default function SettingsPage() {
           <CardTitle className="text-base">Workspace Preferences</CardTitle>
         </CardHeader>
         <CardContent>
-          {loading ? (
-            <p className="text-sm text-slate-500">Loading preferences...</p>
+          {loadingWorkspace ? (
+            <p className="text-sm text-muted-foreground">
+              Loading preferences...
+            </p>
           ) : (
-            <form onSubmit={handleSave} className="space-y-5">
+            <div className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <label className="text-sm font-medium">Theme</label>
-                  <p className="text-xs text-slate-500">
-                    Choose your preferred color mode.
+                  <p className="text-xs text-muted-foreground">
+                    Switch between Light, Dark, or your OS preference.
                   </p>
                 </div>
                 <Select
-                  value={prefs.theme}
+                  value={preferences.theme}
                   onValueChange={(value) => {
                     if (value) {
-                      setPrefs((prev) => ({
-                        ...prev,
+                      void applyChange({
                         theme: value as WorkspacePreferences["theme"],
-                      }));
+                      });
                     }
                   }}
                 >
-                  <SelectTrigger className="w-full sm:w-40 bg-white">
+                  <SelectTrigger className="w-full sm:w-40">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -130,22 +122,21 @@ export default function SettingsPage() {
                   <label className="text-sm font-medium">
                     Default Task Priority
                   </label>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     Pre-selected priority when creating new tasks.
                   </p>
                 </div>
                 <Select
-                  value={prefs.default_task_priority}
+                  value={preferences.default_task_priority}
                   onValueChange={(value) => {
                     if (value) {
-                      setPrefs((prev) => ({
-                        ...prev,
+                      void applyChange({
                         default_task_priority: value as TaskPriority,
-                      }));
+                      });
                     }
                   }}
                 >
-                  <SelectTrigger className="w-full sm:w-40 bg-white">
+                  <SelectTrigger className="w-full sm:w-40">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -159,15 +150,15 @@ export default function SettingsPage() {
               <div className="flex items-start gap-3 pt-1">
                 <Checkbox
                   id="compact-mode"
-                  checked={prefs.compact_mode}
+                  checked={preferences.compact_mode}
                   onCheckedChange={(checked) =>
-                    setPrefs((prev) => ({ ...prev, compact_mode: checked }))
+                    void applyChange({ compact_mode: checked })
                   }
                 />
                 <label htmlFor="compact-mode" className="text-sm leading-tight">
                   <span className="font-medium block">Compact mode</span>
-                  <span className="text-xs text-slate-500">
-                    Reduce spacing across task and note lists.
+                  <span className="text-xs text-muted-foreground">
+                    Tighter padding across workspace cards.
                   </span>
                 </label>
               </div>
@@ -175,27 +166,28 @@ export default function SettingsPage() {
               <div className="flex items-start gap-3">
                 <Checkbox
                   id="daily-digest"
-                  checked={prefs.daily_digest_enabled}
+                  checked={preferences.daily_digest_enabled}
                   onCheckedChange={(checked) =>
-                    setPrefs((prev) => ({
-                      ...prev,
-                      daily_digest_enabled: checked,
-                    }))
+                    void applyChange({ daily_digest_enabled: checked })
                   }
                 />
                 <label htmlFor="daily-digest" className="text-sm leading-tight">
                   <span className="font-medium block">Daily digest</span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-muted-foreground">
                     Include a morning summary of tasks and calendar events.
                   </span>
                 </label>
               </div>
 
-              <Button type="submit" disabled={saving}>
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => void applyChange(preferences)}
+              >
                 <Save className="h-4 w-4 mr-1.5" />
-                {saving ? "Saving..." : "Save Preferences"}
+                {saving ? "Saving..." : "Sync Preferences"}
               </Button>
-            </form>
+            </div>
           )}
         </CardContent>
       </Card>
